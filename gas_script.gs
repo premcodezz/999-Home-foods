@@ -48,3 +48,32 @@ function doOptions(e) {
   return ContentService.createTextOutput("OK")
     .setMimeType(ContentService.MimeType.TEXT);
 }
+
+function doGet(e) {
+  try {
+    // Replace with the ID of your Google Sheet!
+    // Example: https://docs.google.com/spreadsheets/d/1XyZABCDEFG/edit -> ID is 1XyZABCDEFG
+    var SHEET_ID = "1hisHRrTr7JXT7-kM-nsQ6yHj3IJw7htAYas0OPCT1dE";
+    var sheet = SpreadsheetApp.openById(SHEET_ID).getSheets()[0];
+    var data = sheet.getDataRange().getValues();
+    
+    if (data.length === 0) {
+       return ContentService.createTextOutput("[]").setMimeType(ContentService.MimeType.JSON);
+    }
+    
+    var headers = data[0];
+    var jsonArray = [];
+    for (var i = 1; i < data.length; i++) {
+       var row = data[i];
+       var obj = {};
+       for (var j = 0; j < headers.length; j++) {
+         obj[headers[j]] = row[j];
+       }
+       jsonArray.push(obj);
+    }
+    
+    return ContentService.createTextOutput(JSON.stringify(jsonArray)).setMimeType(ContentService.MimeType.JSON);
+  } catch (error) {
+    return ContentService.createTextOutput(JSON.stringify({"error": error.toString()})).setMimeType(ContentService.MimeType.JSON);
+  }
+}

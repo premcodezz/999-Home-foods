@@ -816,3 +816,78 @@ document.getElementById('import-csv-btn')?.addEventListener('click', () => {
     
     reader.readAsText(file);
 });
+
+// --- LIVE CATALOG FETCHING ---
+async function fetchLiveCatalog() {
+    try {
+        const response = await fetch(GAS_URL + "?action=catalog");
+        const data = await response.json();
+        
+        if (data && data.length > 0) {
+            let currentProductName = '';
+            let importedCount = 0;
+            
+            for (let i = 0; i < data.length; i++) {
+                const item = data[i];
+                const handleId = item.handleId || '';
+                const fieldType = item.fieldType || '';
+                const name = item.name || '';
+                let sku = item.sku || '';
+                const priceStr = item.Price || '0';
+                const weight = item.weight || '';
+                
+                if (!handleId && !name) continue;
+                
+                const price = parseFloat(String(priceStr).replace(/[^0-9.]/g, '')) || 0;
+                
+                if (fieldType === 'Product') {
+                    if (name) currentProductName = name;
+                    if (!sku) sku = handleId.toUpperCase() + '-BASE';
+                } else if (fieldType === 'Variant') {
+                    if (!sku) sku = handleId.toUpperCase() + '-' + weight;
+                } else {
+                    continue; // unknown field type
+                }
+                
+                const finalName = fieldType === 'Variant' ? currentProductName + ' (' + weight + 'g)' : currentProductName;
+                
+                const existingIndex = inventory.findIndex(inv => inv.sku === sku);
+                
+                const parsedItem = {
+                    sku: sku,
+                    name: finalName,
+                    category: 'Uncategorized',
+                    packSize: weight,
+                    uom: 'g',
+                    mrp: price,
+                    sp: price,
+                    hsn: '',
+                    gst: '0',
+                    stock: 100, // default stock
+                    reorder: 10,
+                    batch: '',
+                    dom: '',
+                    expiry: ''
+                };
+                
+                if (existingIndex >= 0) {
+                    inventory[existingIndex] = { ...inventory[existingIndex], ...parsedItem };
+                } else {
+                    inventory.push(parsedItem);
+                }
+                importedCount++;
+            }
+            
+            localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+            renderCatalog();
+            console.log('Live catalog synced from Google Sheets! Items: ' + importedCount);
+        }
+    } catch (e) {
+        console.error('Failed to sync live catalog:', e);
+    }
+}
+
+// Call on startup
+document.addEventListener('DOMContentLoaded', () => {
+    fetchLiveCatalog();
+});
