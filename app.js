@@ -820,21 +820,27 @@ document.getElementById('import-csv-btn')?.addEventListener('click', () => {
 // --- LIVE CATALOG FETCHING ---
 async function fetchLiveCatalog() {
     try {
-        const response = await fetch(GAS_URL + "?action=catalog");
-        const data = await response.json();
+        const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQdWJlKhciOOR3prkYAkwdgCx202tiOTDcMNV8RcqFz7BItKsyQcfsohuij9N9FkuTjwHGS8b3BPSXP/pub?output=csv';
+        const response = await fetch(SHEET_CSV_URL);
+        const csvText = await response.text();
         
-        if (data && data.length > 0) {
+        const lines = csvText.split('\\n');
+        if (lines.length > 1) {
             let currentProductName = '';
             let importedCount = 0;
             
-            for (let i = 0; i < data.length; i++) {
-                const item = data[i];
-                const handleId = item.handleId || '';
-                const fieldType = item.fieldType || '';
-                const name = item.name || '';
-                let sku = item.sku || '';
-                const priceStr = item.Price || '0';
-                const weight = item.weight || '';
+            for (let i = 1; i < lines.length; i++) {
+                let line = lines[i].trim();
+                if (!line) continue;
+                
+                // Basic CSV split handling commas
+                let parts = line.split(',');
+                let handleId = parts[0];
+                let fieldType = parts[1];
+                let name = parts[2];
+                let sku = parts[3];
+                let priceStr = parts[4] || '0';
+                let weight = parts[5];
                 
                 if (!handleId && !name) continue;
                 
