@@ -1,0 +1,818 @@
+// ================= GOOGLE APPS SCRIPT INTEGRATION =================
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbyJ1fnhS7U0dOkSE_LcfAfYfCXNZChmcMZULufvJFOg1n8TdfSyJ_1dfHybVWP-2U4PbA/exec'; // User's Google Apps Script Web App URL
+
+const blobToBase64 = (blob) => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(blob);
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+    });
+};
+
+async function uploadToDrive(blob, filename) {
+    if (GAS_URL === 'PLACEHOLDER_GAS_URL') return null;
+    showToast('Uploading to Drive silently...');
+    try {
+        const base64Data = await blobToBase64(blob);
+        const res = await fetch(GAS_URL, {
+            method: 'POST',
+            body: JSON.stringify({
+                filename: filename,
+                mimeType: 'application/pdf',
+                base64: base64Data
+            })
+        });
+        const data = await res.json();
+        if (data.url) {
+            showToast('PDF Saved to Drive!');
+            return data.url;
+        } else {
+            throw new Error(data.error || "Upload failed");
+        }
+    } catch(err) {
+        console.error(err);
+        showToast('Drive Upload Failed', true);
+        return null;
+    }
+}
+
+// State
+let inventory = JSON.parse(localStorage.getItem('bakery_inventory')) || [];
+let billItems = [];
+let salesHistory = JSON.parse(localStorage.getItem('bakery_sales_history')) || [];
+let currentInvoiceNo = localStorage.getItem('bakery_invoice_no') || 1000;
+
+// DOM Elements
+const tabs = document.querySelectorAll('.tab-btn');
+const tabContents = document.querySelectorAll('.tab-content');
+const billingFooter = document.getElementById('billing-footer');
+
+const invForm = document.getElementById('inventory-form');
+const catalogList = document.getElementById('catalog-list');
+const billItemSelect = document.getElementById('bill-item-select');
+
+const itemForm = document.getElementById('item-form');
+const itemsList = document.getElementById('items-list');
+const totalAmountEl = document.getElementById('total-amount');
+const toastEl = document.getElementById('toast');
+
+// Utilities
+const showToast = (msg, isErr = false) => {
+    toastEl.textContent = msg;
+    toastEl.style.backgroundColor = isErr ? 'var(--danger-color)' : '#333';
+    toastEl.classList.add('show');
+    setTimeout(() => toastEl.classList.remove('show'), 3000);
+};
+
+// Tab Switching
+tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('active'));
+        tabContents.forEach(c => c.style.display = 'none');
+        
+        tab.classList.add('active');
+        document.getElementById(tab.dataset.tab).style.display = 'block';
+        
+        if(tab.dataset.tab === 'billing-tab') {
+            billingFooter.style.display = 'block';
+            populateBillSelect();
+        } else if(tab.dataset.tab === 'inventory-tab') {
+            billingFooter.style.display = 'none';
+            renderCatalog();
+        } else if(tab.dataset.tab === 'dashboard-tab') {
+            billingFooter.style.display = 'none';
+            if (typeof renderDashboard === 'function') renderDashboard();
+        } else {
+            billingFooter.style.display = 'none';
+        }
+    });
+});
+
+// INITIAL SETUP
+if(document.querySelector('.tab-btn.active').dataset.tab === 'billing-tab') {
+    billingFooter.style.display = 'block';
+}
+
+// ================= INVENTORY LOGIC =================
+const renderCatalog = () => {
+    catalogList.innerHTML = '';
+    inventory.forEach((item, index) => {
+        catalogList.innerHTML += `
+            <tr>
+                <td>${item.sku}</td>
+                <td>${item.name}</td>
+                <td>${item.packSize}${item.uom}</td>
+                <td>${item.stock}</td>
+                <td>₹${parseFloat(item.mrp).toFixed(2)}</td>
+                <td>
+                    <button class="btn-icon" onclick="editItem(${index})" style="display:inline; padding: 2px; color: var(--primary-color);" title="Edit">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                    </button>
+                    <button class="btn-icon" onclick="deleteCatalogItem(${index})" style="display:inline; padding: 2px; color: var(--danger-color);" title="Delete">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                    </button>
+                </td>
+            </tr>
+        `;
+    });
+};
+
+window.editItem = (index) => {
+    const item = inventory[index];
+    document.getElementById('inv-sku').value = item.sku;
+    document.getElementById('inv-name').value = item.name;
+    document.getElementById('inv-category').value = item.category;
+    document.getElementById('inv-packsize').value = item.packSize;
+    document.getElementById('inv-uom').value = item.uom;
+    document.getElementById('inv-mrp').value = item.mrp;
+    document.getElementById('inv-sp').value = item.sp;
+    document.getElementById('inv-hsn').value = item.hsn;
+    document.getElementById('inv-gst').value = item.gst;
+    document.getElementById('inv-stock').value = item.stock;
+    document.getElementById('inv-reorder').value = item.reorder;
+    document.getElementById('inv-batch').value = item.batch;
+    document.getElementById('inv-dom').value = item.dom;
+    document.getElementById('inv-expiry').value = item.expiry;
+    
+    showToast('Editing ' + item.name);
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.deleteCatalogItem = (index) => {
+    if(confirm('Are you sure you want to delete ' + inventory[index].name + '?')) {
+        inventory.splice(index, 1);
+        localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+        renderCatalog();
+        showToast('Item deleted.');
+    }
+};
+
+window.clearAllInventory = () => {
+    if(confirm('WARNING: Are you sure you want to completely clear the catalog? This will delete all products from your inventory. This cannot be undone.')) {
+        inventory = [];
+        localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+        renderCatalog();
+        showToast('Inventory cleared successfully.');
+    }
+};
+invForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const newItem = {
+        sku: document.getElementById('inv-sku').value,
+        name: document.getElementById('inv-name').value,
+        category: document.getElementById('inv-category').value,
+        packSize: document.getElementById('inv-packsize').value,
+        uom: document.getElementById('inv-uom').value,
+        mrp: parseFloat(document.getElementById('inv-mrp').value),
+        sp: parseFloat(document.getElementById('inv-sp').value),
+        hsn: document.getElementById('inv-hsn').value,
+        gst: parseFloat(document.getElementById('inv-gst').value),
+        stock: parseInt(document.getElementById('inv-stock').value),
+        reorder: parseInt(document.getElementById('inv-reorder').value),
+        batch: document.getElementById('inv-batch').value,
+        dom: document.getElementById('inv-dom').value,
+        expiry: document.getElementById('inv-expiry').value
+    };
+    
+    // Check if SKU exists
+    const existingIndex = inventory.findIndex(i => i.sku === newItem.sku);
+    if(existingIndex >= 0) {
+        inventory[existingIndex] = newItem;
+        showToast('Item updated in catalog!');
+    } else {
+        inventory.push(newItem);
+        showToast('New item added to catalog!');
+    }
+    
+    localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+    invForm.reset();
+    renderCatalog();
+});
+
+// ================= BILLING LOGIC =================
+const populateBillSelect = () => {
+    billItemSelect.innerHTML = '<option value="" disabled selected>Choose from catalog...</option>';
+    inventory.forEach(item => {
+        billItemSelect.innerHTML += `<option value="${item.sku}">${item.name} (${item.packSize}${item.uom}) - ₹${item.mrp}</option>`;
+    });
+};
+
+const renderBillItems = () => {
+    itemsList.innerHTML = '';
+    if (billItems.length === 0) {
+        itemsList.innerHTML = '<div class="empty-state">No items added yet</div>';
+        return;
+    }
+
+    billItems.forEach((item, index) => {
+        itemsList.innerHTML += `
+            <li class="bill-item">
+                <div class="item-info">
+                    <span class="item-title">${item.name} (${item.packSize}${item.uom})</span>
+                    <span class="item-calc">${item.qty} x ₹${item.sp.toFixed(2)} + ${item.gst}% GST</span>
+                </div>
+                <span class="item-total">₹${item.total.toFixed(2)}</span>
+                <button class="btn-icon" onclick="removeItem(${index})">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </button>
+            </li>
+        `;
+    });
+};
+
+const updateTotal = () => {
+    const total = billItems.reduce((sum, item) => sum + item.total, 0);
+    totalAmountEl.textContent = `₹${total.toFixed(2)}`;
+};
+
+itemForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const sku = billItemSelect.value;
+    const qty = parseInt(document.getElementById('item-qty').value);
+    
+    if(!sku || qty <= 0) return showToast('Select an item and valid quantity.', true);
+    
+    addItemToBill(sku, qty);
+    
+    document.getElementById('item-qty').value = 1;
+    billItemSelect.value = '';
+});
+
+// Helper to add item by SKU to bill
+const addItemToBill = (sku, qty) => {
+    const invItem = inventory.find(i => i.sku === sku);
+    if (!invItem) return showToast('Item not found in inventory.', true);
+    if (invItem.stock < qty) return showToast(`Insufficient stock! Only ${invItem.stock} left.`, true);
+    
+    // Check if already in bill
+    const existingBillItem = billItems.find(i => i.sku === sku);
+    if (existingBillItem) {
+        if (invItem.stock < existingBillItem.qty + qty) return showToast(`Insufficient stock!`, true);
+        existingBillItem.qty += qty;
+        existingBillItem.total = existingBillItem.qty * existingBillItem.sp;
+    } else {
+        billItems.push({
+            ...invItem,
+            qty,
+            total: qty * invItem.sp // Using SP instead of MRP since SP is the selling price
+        });
+    }
+    
+    renderBillItems();
+    updateTotal();
+};
+
+// Barcode Scanner Integration
+const barcodeInput = document.getElementById('barcode-scan');
+if (barcodeInput) {
+    barcodeInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const sku = barcodeInput.value.trim();
+            if (sku) {
+                addItemToBill(sku, 1);
+                barcodeInput.value = ''; // Clear for next scan
+            }
+        }
+    });
+}
+
+// Camera Scanner Integration
+let html5QrcodeScanner = null;
+const scannerModal = document.getElementById('scanner-modal');
+const startCameraBtn = document.getElementById('start-camera-scan-btn');
+const closeScannerBtn = document.getElementById('close-scanner-btn');
+
+if (startCameraBtn && scannerModal) {
+    startCameraBtn.addEventListener('click', () => {
+        scannerModal.classList.add('show');
+        
+        html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader",
+            { fps: 10, qrbox: {width: 250, height: 250} },
+            /* verbose= */ false
+        );
+        
+        html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+    });
+    
+    closeScannerBtn.addEventListener('click', () => {
+        if (html5QrcodeScanner) {
+            html5QrcodeScanner.clear().catch(error => {
+                console.error("Failed to clear html5QrcodeScanner. ", error);
+            });
+            html5QrcodeScanner = null;
+        }
+        scannerModal.classList.remove('show');
+    });
+}
+
+function onScanSuccess(decodedText, decodedResult) {
+    // Stop scanning after 1 success to avoid double-scans
+    if (html5QrcodeScanner) {
+        html5QrcodeScanner.clear();
+        html5QrcodeScanner = null;
+    }
+    scannerModal.classList.remove('show');
+    
+    // Fill the input and add to bill
+    if (barcodeInput) barcodeInput.value = decodedText;
+    addItemToBill(decodedText, 1);
+    
+    // Play a subtle success beep
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = context.createOscillator();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 800;
+    oscillator.connect(context.destination);
+    oscillator.start();
+    setTimeout(() => oscillator.stop(), 100);
+}
+
+function onScanFailure(error) {
+    // handle scan failure, usually better to ignore and keep scanning
+}
+
+window.removeItem = (index) => {
+    billItems.splice(index, 1);
+    renderBillItems();
+    updateTotal();
+};
+
+// ================= RECEIPT & PDF LOGIC =================
+function numberToWords(num) {
+    if (num === 0) return 'Zero';
+    const a = ['','One ','Two ','Three ','Four ', 'Five ','Six ','Seven ','Eight ','Nine ','Ten ','Eleven ','Twelve ','Thirteen ','Fourteen ','Fifteen ','Sixteen ','Seventeen ','Eighteen ','Nineteen '];
+    const b = ['', '', 'Twenty','Thirty','Forty','Fifty', 'Sixty','Seventy','Eighty','Ninety'];
+    const n = ('000000000' + num).substr(-9).match(/^(\d{2})(\d{2})(\d{2})(\d{1})(\d{2})$/);
+    if (!n) return '';
+    let str = '';
+    str += (n[1] != 0) ? (a[Number(n[1])] || b[n[1][0]] + ' ' + a[n[1][1]]) + 'Crore ' : '';
+    str += (n[2] != 0) ? (a[Number(n[2])] || b[n[2][0]] + ' ' + a[n[2][1]]) + 'Lakh ' : '';
+    str += (n[3] != 0) ? (a[Number(n[3])] || b[n[3][0]] + ' ' + a[n[3][1]]) + 'Thousand ' : '';
+    str += (n[4] != 0) ? (a[Number(n[4])] || b[n[4][0]] + ' ' + a[n[4][1]]) + 'Hundred ' : '';
+    str += (n[5] != 0) ? ((str != '') ? 'and ' : '') + (a[Number(n[5])] || b[n[5][0]] + ' ' + a[n[5][1]]) : '';
+    return str.trim();
+}
+
+const populateReceipt = () => {
+    const now = new Date();
+    const invoiceString = `9000${currentInvoiceNo}`;
+    
+    const phone = document.getElementById('customer-phone').value.trim();
+    document.getElementById('receipt-customer-name').textContent = phone ? "Customer" : "Cash Walk-in";
+    document.getElementById('receipt-customer-contact').textContent = phone || 'N/A';
+    
+    document.getElementById('receipt-invoice-no').textContent = invoiceString;
+    document.getElementById('receipt-date').textContent = now.toLocaleDateString('en-IN');
+    document.getElementById('receipt-time').textContent = now.toLocaleTimeString('en-IN', {hour: '2-digit', minute:'2-digit'});
+
+    const itemsBody = document.getElementById('receipt-items-body');
+    const taxSummaryGrid = document.getElementById('receipt-tax-summary-grid');
+    itemsBody.innerHTML = '';
+    taxSummaryGrid.innerHTML = '';
+    
+    let netTotal = 0;
+    let totalTaxAmt = 0;
+    let gstSummary = {};
+
+    billItems.forEach((item, index) => {
+        netTotal += item.total;
+        
+        // Calculate base without GST from SP
+        // item.total = qty * sp
+        // item.sp = base + (base * gst/100) -> base = sp / (1 + gst/100)
+        const basePrice = item.sp / (1 + (item.gst / 100));
+        const baseAmt = basePrice * item.qty;
+        const taxAmt = item.total - baseAmt;
+        totalTaxAmt += taxAmt;
+        
+        itemsBody.innerHTML += `
+            <tr>
+                <td>${index + 1}</td>
+                <td>${item.name}</td>
+                <td>${item.hsn}</td>
+                <td>${item.mrp.toFixed(2)}</td>
+                <td>${item.qty}</td>
+                <td>${item.packSize}${item.uom}</td>
+                <td>${(basePrice).toFixed(2)}</td>
+                <td>${taxAmt.toFixed(2)} (${item.gst}%)</td>
+                <td>${item.total.toFixed(2)}</td>
+            </tr>
+        `;
+        
+        if(!gstSummary[item.gst]) gstSummary[item.gst] = { taxable: 0, tax: 0 };
+        gstSummary[item.gst].taxable += baseAmt;
+        gstSummary[item.gst].tax += taxAmt;
+    });
+
+    const rounded = Math.round(netTotal);
+    const roundOffAmt = rounded - netTotal;
+    
+    document.getElementById('receipt-sub-total').textContent = netTotal.toFixed(2);
+    document.getElementById('receipt-round-off').textContent = roundOffAmt.toFixed(2);
+    document.getElementById('receipt-final-total').textContent = rounded.toFixed(2);
+    
+    let taxHtml = `<table style="width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 12px; border: 1px solid #000;">`;
+    taxHtml += `<tr><th style="border: 1px solid #000;">Rate</th><th style="border: 1px solid #000;">Taxable</th><th style="border: 1px solid #000;">CGST</th><th style="border: 1px solid #000;">SGST</th></tr>`;
+    for (const [rate, data] of Object.entries(gstSummary)) {
+        const halfTax = (data.tax / 2).toFixed(2);
+        taxHtml += `<tr>
+            <td style="border: 1px solid #000; text-align: center;">${rate}%</td>
+            <td style="border: 1px solid #000; text-align: right;">${data.taxable.toFixed(2)}</td>
+            <td style="border: 1px solid #000; text-align: right;">${halfTax}</td>
+            <td style="border: 1px solid #000; text-align: right;">${halfTax}</td>
+        </tr>`;
+    }
+    taxHtml += `</table>`;
+    taxSummaryGrid.innerHTML = taxHtml;
+
+    document.getElementById('receipt-amount-words').textContent = numberToWords(rounded);
+    document.getElementById('receipt-received').textContent = rounded.toFixed(2);
+    document.getElementById('receipt-pay-mode').textContent = document.getElementById('payment-mode').value;
+    
+    return invoiceString;
+};
+
+document.getElementById('generate-bill-btn').addEventListener('click', async () => {
+    try {
+        if (billItems.length === 0) return showToast('Bill is empty!', true);
+        
+        // Deduct Stock
+        inventory.forEach(invItem => {
+            const billed = billItems.find(b => b.sku === invItem.sku);
+            if(billed) invItem.stock -= billed.qty;
+        });
+        localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+        
+        // Save to Sales History
+        const total = billItems.reduce((sum, item) => sum + item.total, 0);
+        salesHistory.push({
+            invoiceNo: currentInvoiceNo,
+            date: new Date().toISOString(),
+            customerPhone: document.getElementById('customer-phone').value.trim(),
+            totalAmount: total,
+            itemsCount: billItems.reduce((sum, item) => sum + item.qty, 0)
+        });
+        localStorage.setItem('bakery_sales_history', JSON.stringify(salesHistory));
+        
+        // Attempt PDF Generation & Drive Upload BEFORE clearing bill
+        const invNo = populateReceipt();
+        let driveLink = null;
+        
+        if (GAS_URL !== 'PLACEHOLDER_GAS_URL') {
+            const element = document.getElementById('receipt-template');
+            element.style.display = 'block';
+            const opt = {
+                margin: 0.1, filename: `${invNo}-invoice.pdf`,
+                image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            
+            // Correct html2pdf command to get a raw file Blob
+            const pdfBlob = await html2pdf().set(opt).from(element).output('blob');
+            element.style.display = 'none';
+            
+            driveLink = await uploadToDrive(pdfBlob, `${invNo}-invoice.pdf`);
+        }
+
+        // Increment Invoice
+        currentInvoiceNo++;
+        localStorage.setItem('bakery_invoice_no', currentInvoiceNo);
+        
+        const phone = document.getElementById('customer-phone').value.trim();
+        // If they provided a phone, OR if a drive link was created, trigger the WhatsApp window
+        if (phone || driveLink) {
+            // Pass drive link to WA share
+            window.tempDriveLink = driveLink;
+            document.getElementById('share-wa-btn').click();
+        }
+
+        showToast('Bill Saved! Stock updated.');
+        billItems = [];
+        document.getElementById('customer-phone').value = '';
+        renderBillItems();
+        updateTotal();
+        populateBillSelect();
+    } catch(err) {
+        showToast('Error: ' + err.message, true);
+        console.error(err);
+    }
+});
+
+document.getElementById('download-pdf-btn').addEventListener('click', () => {
+    if (billItems.length === 0) return showToast('Add items before PDF.', true);
+    
+    const invNo = populateReceipt();
+    const element = document.getElementById('receipt-template');
+    element.style.display = 'block';
+
+    const opt = {
+        margin: 0.1, filename: `${invNo}-invoice.pdf`,
+        image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    
+    html2pdf().set(opt).from(element).save().then(() => {
+        element.style.display = 'none';
+        showToast('PDF Downloaded');
+    });
+});
+
+document.getElementById('share-wa-btn').addEventListener('click', () => {
+    if (billItems.length === 0) return showToast('Add items before sharing.', true);
+    let phone = document.getElementById('customer-phone').value.trim();
+    // Remove any spaces or special characters
+    phone = phone.replace(/\D/g, ''); 
+    
+    let text = `Fresh Bakery Bill\n------------------\n`;
+    billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
+    text += `Total: ₹${billItems.reduce((s,i)=>s+i.total,0)}\n\n`;
+    
+    if (window.tempDriveLink) {
+        text += `You can check your invoice [here](${window.tempDriveLink})\n\n`;
+        window.tempDriveLink = null;
+    }
+    
+    text += `Thank you!`;
+    
+    let url;
+    if (phone) {
+        // Ensure the Indian country code is present (assuming 10 digit local numbers)
+        if (phone.length === 10) {
+            phone = '91' + phone;
+        }
+        url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    } else {
+        url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    }
+    
+    window.open(url, '_blank');
+});
+
+document.getElementById('share-email-btn').addEventListener('click', () => {
+    if (billItems.length === 0) return showToast('Add items before sharing.', true);
+    let text = `Fresh Bakery Bill\n------------------\n`;
+    billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
+    window.location.href = `mailto:?subject=Bakery Bill&body=${encodeURIComponent(text)}`;
+});
+
+// Export CSV Logic
+const exportBtn = document.getElementById('export-csv-btn');
+if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+        if (salesHistory.length === 0) return showToast('No sales history to export.', true);
+        
+        let csvContent = "data:text/csv;charset=utf-8,";
+        csvContent += "Invoice No,Date,Customer Phone,Items Count,Total Amount\n";
+        
+        salesHistory.forEach(sale => {
+            const date = new Date(sale.date).toLocaleString();
+            const row = `${sale.invoiceNo},"${date}",${sale.customerPhone || 'N/A'},${sale.itemsCount},${sale.totalAmount.toFixed(2)}`;
+            csvContent += row + "\n";
+        });
+        
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "bakery_sales_report.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('CSV Downloaded!');
+    });
+}
+
+// ================= DASHBOARD LOGIC =================
+let dailySalesChart = null;
+let weeklySalesChart = null;
+let monthlySalesChart = null;
+
+const renderDashboard = () => {
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    
+    // Aggregation maps
+    const dailyMap = {};
+    const weeklyMap = {};
+    const monthlyMap = {};
+    
+    let totalToday = 0;
+    let totalWeek = 0;
+    let totalMonth = 0;
+    
+    // Start of week (Sunday)
+    const startOfWeek = new Date(today);
+    startOfWeek.setDate(today.getDate() - today.getDay());
+    
+    // Start of month
+    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    salesHistory.forEach(sale => {
+        const saleDate = new Date(sale.date);
+        const dayStr = saleDate.toISOString().split('T')[0];
+        const monthStr = saleDate.toLocaleString('default', { month: 'short', year: 'numeric' });
+        
+        // Get week string
+        const d = new Date(saleDate);
+        d.setHours(0,0,0,0);
+        d.setDate(d.getDate() - d.getDay()); // Sunday of that week
+        const weekStr = d.toISOString().split('T')[0];
+
+        // Daily map
+        dailyMap[dayStr] = (dailyMap[dayStr] || 0) + sale.totalAmount;
+        // Weekly map
+        weeklyMap[weekStr] = (weeklyMap[weekStr] || 0) + sale.totalAmount;
+        // Monthly map
+        monthlyMap[monthStr] = (monthlyMap[monthStr] || 0) + sale.totalAmount;
+        
+        // Today
+        const saleDay = new Date(saleDate);
+        saleDay.setHours(0,0,0,0);
+        if (saleDay.getTime() === today.getTime()) totalToday += sale.totalAmount;
+        if (saleDay.getTime() >= startOfWeek.getTime()) totalWeek += sale.totalAmount;
+        if (saleDay.getTime() >= startOfMonth.getTime()) totalMonth += sale.totalAmount;
+    });
+
+    document.getElementById('dash-today-sales').innerText = `₹${totalToday.toFixed(2)}`;
+    document.getElementById('dash-week-sales').innerText = `₹${totalWeek.toFixed(2)}`;
+    document.getElementById('dash-month-sales').innerText = `₹${totalMonth.toFixed(2)}`;
+
+    // Prepare chart data (Last 7 days for daily)
+    const last7Days = [];
+    for(let i=6; i>=0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        last7Days.push(d.toISOString().split('T')[0]);
+    }
+    const dailyData = last7Days.map(d => dailyMap[d] || 0);
+
+    // Prepare chart data (Last 4 weeks for weekly)
+    const last4Weeks = [];
+    for(let i=3; i>=0; i--) {
+        const d = new Date(startOfWeek);
+        d.setDate(startOfWeek.getDate() - (i * 7));
+        last4Weeks.push(d.toISOString().split('T')[0]);
+    }
+    const weeklyData = last4Weeks.map(w => weeklyMap[w] || 0);
+
+    // Prepare chart data (Months of current year)
+    const monthLabels = [];
+    const monthlyData = [];
+    for(let i=0; i<=today.getMonth(); i++) {
+        const d = new Date(today.getFullYear(), i, 1);
+        const mStr = d.toLocaleString('default', { month: 'short', year: 'numeric' });
+        monthLabels.push(mStr);
+        monthlyData.push(monthlyMap[mStr] || 0);
+    }
+
+    const commonOptions = {
+        responsive: true,
+        plugins: {
+            legend: { display: false }
+        },
+        scales: {
+            y: { beginAtZero: true }
+        }
+    };
+
+    // Render Daily Chart
+    if(dailySalesChart) dailySalesChart.destroy();
+    dailySalesChart = new Chart(document.getElementById('dailySalesChart'), {
+        type: 'bar',
+        data: {
+            labels: last7Days,
+            datasets: [{
+                label: 'Sales (₹)',
+                data: dailyData,
+                backgroundColor: 'rgba(52, 211, 153, 0.6)',
+                borderColor: '#10b981',
+                borderWidth: 1
+            }]
+        },
+        options: commonOptions
+    });
+
+    // Render Weekly Chart
+    if(weeklySalesChart) weeklySalesChart.destroy();
+    weeklySalesChart = new Chart(document.getElementById('weeklySalesChart'), {
+        type: 'bar',
+        data: {
+            labels: last4Weeks.map(w => 'Week of ' + w),
+            datasets: [{
+                label: 'Sales (₹)',
+                data: weeklyData,
+                backgroundColor: 'rgba(96, 165, 250, 0.6)',
+                borderColor: '#3b82f6',
+                borderWidth: 1
+            }]
+        },
+        options: commonOptions
+    });
+
+    // Render Monthly Chart
+    if(monthlySalesChart) monthlySalesChart.destroy();
+    monthlySalesChart = new Chart(document.getElementById('monthlySalesChart'), {
+        type: 'line',
+        data: {
+            labels: monthLabels,
+            datasets: [{
+                label: 'Sales (₹)',
+                data: monthlyData,
+                backgroundColor: 'rgba(167, 139, 250, 0.2)',
+                borderColor: '#8b5cf6',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: commonOptions
+    });
+};
+
+// Init
+populateBillSelect();
+renderCatalog();
+// ================= CSV IMPORT LOGIC =================
+document.getElementById('import-csv-btn')?.addEventListener('click', () => {
+    const fileInput = document.getElementById('csv-upload');
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        showToast('Please select a CSV file first.', true);
+        return;
+    }
+    
+    const file = fileInput.files[0];
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+        const text = e.target.result;
+        const lines = text.split('\n');
+        
+        let currentProductName = '';
+        let importedCount = 0;
+        
+        // Start from line 1 to skip header
+        for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (!line) continue;
+            
+            // Split by comma
+            const parts = line.split(',');
+            const handleId = parts[0]?.trim() || '';
+            const fieldType = parts[1]?.trim() || '';
+            const name = parts[2]?.trim() || '';
+            let sku = parts[3]?.trim() || '';
+            const price = parseFloat(parts[4]) || 0;
+            const weight = parts[5]?.trim() || '';
+            
+            if (fieldType === 'Product') {
+                if (name) currentProductName = name;
+                if (!sku) sku = handleId.toUpperCase() + '-BASE';
+            } else if (fieldType === 'Variant') {
+                if (!sku) sku = handleId.toUpperCase() + '-' + weight;
+            } else {
+                continue; // unknown field type
+            }
+            
+            const finalName = fieldType === 'Variant' ? currentProductName + ' (' + weight + 'g)' : currentProductName;
+            
+            // Check if sku already exists
+            const existingIndex = inventory.findIndex(item => item.sku === sku);
+            
+            const parsedItem = {
+                sku: sku,
+                name: finalName,
+                category: 'Uncategorized',
+                packSize: weight,
+                uom: 'g',
+                mrp: price,
+                sp: price,
+                hsn: '',
+                gst: '0',
+                stock: 100, // default stock
+                reorder: 10,
+                batch: '',
+                dom: '',
+                expiry: ''
+            };
+            
+            if (existingIndex >= 0) {
+                // Update
+                inventory[existingIndex] = { ...inventory[existingIndex], ...parsedItem };
+            } else {
+                // Add
+                inventory.push(parsedItem);
+            }
+            importedCount++;
+        }
+        
+        localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
+        renderCatalog();
+        showToast('Successfully imported ' + importedCount + ' items!');
+        fileInput.value = ''; // reset
+    };
+    
+    reader.readAsText(file);
+});
