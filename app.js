@@ -1,5 +1,5 @@
 // ================= GOOGLE APPS SCRIPT INTEGRATION =================
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbw8rRqew81preZWwbB5TrdNVEfnz84QMdhwthks_juJsgDUX6Ibdk3zY7tn_T9FmRz00A/exec'; // User's Google Apps Script Web App URL
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxMH_8bwK1AnooitVrvQMY0v882wlbXp8dEPJZhIUA6g--9BjL_e8TWfOh1GmLp-Y2caQ/exec'; // User's Google Apps Script Web App URL
 
 const blobToBase64 = (blob) => {
     return new Promise((resolve, reject) => {
