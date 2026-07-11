@@ -824,7 +824,7 @@ async function fetchLiveCatalog() {
         const response = await fetch(SHEET_CSV_URL);
         const csvText = await response.text();
         
-        const lines = csvText.split('\\n');
+        const lines = csvText.split(/\r?\n/);
         if (lines.length > 1) {
             let currentProductName = '';
             let importedCount = 0;
