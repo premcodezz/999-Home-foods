@@ -265,7 +265,7 @@
     </div>
 
     <!-- Receipt Template (Hidden normally, used for PDF) -->
-    <div id="receipt-template" style="display: none;">
+    <div id="receipt-template" style="position: absolute; left: -9999px; top: -9999px; width: 800px; padding: 20px; background: white; z-index: -1;">
         <div class="latex-receipt-container">
             <h2 class="latex-receipt-title">Tax Invoice</h2>
             
@@ -388,6 +388,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="app.js?v=19"></script>
+    <script src="app.js?v=20"></script>
 </body>
 </html>

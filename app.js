@@ -464,7 +464,6 @@ document.getElementById('generate-bill-btn').addEventListener('click', async () 
         
         if (GAS_URL !== 'PLACEHOLDER_GAS_URL') {
             const element = document.getElementById('receipt-template');
-            element.style.display = 'block';
             const opt = {
                 margin: 0.1, filename: `${invNo}-invoice.pdf`,
                 image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 },
@@ -473,7 +472,6 @@ document.getElementById('generate-bill-btn').addEventListener('click', async () 
             
             // Correct html2pdf command to get a raw file Blob
             const pdfBlob = await html2pdf().set(opt).from(element).output('blob');
-            element.style.display = 'none';
             
             driveLink = await uploadToDrive(pdfBlob, `${invNo}-invoice.pdf`);
         }
@@ -507,7 +505,6 @@ document.getElementById('download-pdf-btn').addEventListener('click', () => {
     
     const invNo = populateReceipt();
     const element = document.getElementById('receipt-template');
-    element.style.display = 'block';
 
     const opt = {
         margin: 0.1, filename: `${invNo}-invoice.pdf`,
@@ -516,7 +513,6 @@ document.getElementById('download-pdf-btn').addEventListener('click', () => {
     };
     
     html2pdf().set(opt).from(element).save().then(() => {
-        element.style.display = 'none';
         showToast('PDF Downloaded');
     });
 });
