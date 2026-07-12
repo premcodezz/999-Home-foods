@@ -265,9 +265,10 @@
     </div>
 
     <!-- Receipt Template (Hidden normally, used for PDF) -->
-    <div id="receipt-template" style="position: absolute; left: -9999px; top: -9999px; width: 800px; padding: 20px; background: white; z-index: -1;">
-        <div class="latex-receipt-container">
-            <h2 class="latex-receipt-title">Tax Invoice</h2>
+    <div id="receipt-template-wrapper" style="display: none;">
+        <div id="receipt-template" style="width: 800px; padding: 20px; background: white;">
+            <div class="latex-receipt-container">
+                <h2 class="latex-receipt-title">Tax Invoice</h2>
             
             <div class="latex-store-info" style="display: flex; align-items: center; justify-content: space-between; text-align: left;">
                 <div style="flex: 1;">
@@ -368,6 +369,7 @@
                 </tr>
             </table>
         </div>
+    </div>
     </div>
 
     <!-- Camera Scanner Modal -->
