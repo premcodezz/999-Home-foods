@@ -357,83 +357,142 @@ function numberToWords(num) {
     return str.trim();
 }
 
-const populateReceipt = () => {
+const generatePDF = (invoiceNo) => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     const now = new Date();
-    const invoiceString = `9000${currentInvoiceNo}`;
     
     const phone = document.getElementById('customer-phone').value.trim();
-    document.getElementById('receipt-customer-name').textContent = phone ? "Customer" : "Cash Walk-in";
-    document.getElementById('receipt-customer-contact').textContent = phone || 'N/A';
+    const customerName = phone ? "Customer" : "Cash Walk-in";
+    const contactNo = phone || 'N/A';
     
-    document.getElementById('receipt-invoice-no').textContent = invoiceString;
-    document.getElementById('receipt-date').textContent = now.toLocaleDateString('en-IN');
-    document.getElementById('receipt-time').textContent = now.toLocaleTimeString('en-IN', {hour: '2-digit', minute:'2-digit'});
+    // Header
+    doc.setFontSize(20);
+    doc.setFont("helvetica", "bold");
+    doc.text("Tax Invoice", 105, 15, { align: "center" });
+    
+    // Store Info
+    doc.setFontSize(14);
+    doc.text("999 Home Foods", 15, 25);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.text("171/1a trichi Chennai main road , Villupuram", 15, 30);
+    doc.text("Tamil Nadu 600062 India", 15, 35);
+    doc.setFont("helvetica", "bold");
+    doc.text("Ph: 7092173773    GSTIN: 33BINPS4466C1Z3", 15, 40);
+    
+    // Customer & Invoice Details
+    doc.autoTable({
+        startY: 45,
+        theme: 'plain',
+        styles: { fontSize: 10, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        body: [
+            [
+                { content: `Bill To:\n${customerName}\nContact No: ${contactNo}`, styles: { fontStyle: 'bold' } },
+                { content: `Invoice Details:\nNo: ${invoiceNo}\nDate: ${now.toLocaleDateString('en-IN')}\nTime: ${now.toLocaleTimeString('en-IN', {hour: '2-digit', minute:'2-digit'})}\nPlace Of Supply: 33-Tamil Nadu`, styles: { fontStyle: 'bold' } }
+            ]
+        ]
+    });
 
-    const itemsBody = document.getElementById('receipt-items-body');
-    const taxSummaryGrid = document.getElementById('receipt-tax-summary-grid');
-    itemsBody.innerHTML = '';
-    taxSummaryGrid.innerHTML = '';
-    
     let netTotal = 0;
     let totalTaxAmt = 0;
     let gstSummary = {};
-
-    billItems.forEach((item, index) => {
+    
+    const tableBody = billItems.map((item, index) => {
         netTotal += item.total;
         
-        // Calculate base without GST from SP
-        // item.total = qty * sp
-        // item.sp = base + (base * gst/100) -> base = sp / (1 + gst/100)
         const basePrice = item.sp / (1 + (item.gst / 100));
         const baseAmt = basePrice * item.qty;
         const taxAmt = item.total - baseAmt;
         totalTaxAmt += taxAmt;
         
-        itemsBody.innerHTML += `
-            <tr>
-                <td>${index + 1}</td>
-                <td>${item.name}</td>
-                <td>${item.hsn}</td>
-                <td>${item.mrp.toFixed(2)}</td>
-                <td>${item.qty}</td>
-                <td>${item.packSize}${item.uom}</td>
-                <td>${(basePrice).toFixed(2)}</td>
-                <td>${taxAmt.toFixed(2)} (${item.gst}%)</td>
-                <td>${item.total.toFixed(2)}</td>
-            </tr>
-        `;
-        
         if(!gstSummary[item.gst]) gstSummary[item.gst] = { taxable: 0, tax: 0 };
         gstSummary[item.gst].taxable += baseAmt;
         gstSummary[item.gst].tax += taxAmt;
+        
+        return [
+            index + 1,
+            item.name,
+            item.hsn,
+            item.mrp.toFixed(2),
+            item.qty,
+            `${item.packSize}${item.uom}`,
+            basePrice.toFixed(2),
+            `${taxAmt.toFixed(2)} (${item.gst}%)`,
+            item.total.toFixed(2)
+        ];
     });
-
+    
+    doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 5,
+        head: [['#', 'Item name', 'HSN/SAC', 'MRP(₹)', 'Qty', 'Unit', 'Price/Unit(₹)', 'GST(₹)', 'Amount(₹)']],
+        body: tableBody,
+        theme: 'grid',
+        headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
+        styles: { fontSize: 9, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        columnStyles: { 1: { halign: 'left' } },
+        bodyStyles: { halign: 'center' }
+    });
+    
     const rounded = Math.round(netTotal);
     const roundOffAmt = rounded - netTotal;
     
-    document.getElementById('receipt-sub-total').textContent = netTotal.toFixed(2);
-    document.getElementById('receipt-round-off').textContent = roundOffAmt.toFixed(2);
-    document.getElementById('receipt-final-total').textContent = rounded.toFixed(2);
-    
-    let taxHtml = `<table style="width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 12px; border: 1px solid #000;">`;
-    taxHtml += `<tr><th style="border: 1px solid #000;">Rate</th><th style="border: 1px solid #000;">Taxable</th><th style="border: 1px solid #000;">CGST</th><th style="border: 1px solid #000;">SGST</th></tr>`;
-    for (const [rate, data] of Object.entries(gstSummary)) {
+    const taxBody = Object.entries(gstSummary).map(([rate, data]) => {
         const halfTax = (data.tax / 2).toFixed(2);
-        taxHtml += `<tr>
-            <td style="border: 1px solid #000; text-align: center;">${rate}%</td>
-            <td style="border: 1px solid #000; text-align: right;">${data.taxable.toFixed(2)}</td>
-            <td style="border: 1px solid #000; text-align: right;">${halfTax}</td>
-            <td style="border: 1px solid #000; text-align: right;">${halfTax}</td>
-        </tr>`;
-    }
-    taxHtml += `</table>`;
-    taxSummaryGrid.innerHTML = taxHtml;
-
-    document.getElementById('receipt-amount-words').textContent = numberToWords(rounded);
-    document.getElementById('receipt-received').textContent = rounded.toFixed(2);
-    document.getElementById('receipt-pay-mode').textContent = document.getElementById('payment-mode').value;
+        return [`${rate}%`, data.taxable.toFixed(2), halfTax, halfTax];
+    });
     
-    return invoiceString;
+    const currentY = doc.lastAutoTable.finalY + 5;
+    
+    // Tax Summary Table
+    if (taxBody.length > 0) {
+        doc.autoTable({
+            startY: currentY,
+            head: [['Rate', 'Taxable', 'CGST', 'SGST']],
+            body: taxBody,
+            theme: 'grid',
+            tableWidth: 80,
+            headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
+            styles: { fontSize: 8, lineColor: [0, 0, 0], lineWidth: 0.2, halign: 'right' }
+        });
+    }
+
+    // Totals
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Sub Total: ${netTotal.toFixed(2)}`, 195, currentY + 5, { align: 'right' });
+    doc.text(`Round Off: ${roundOffAmt.toFixed(2)}`, 195, currentY + 10, { align: 'right' });
+    doc.setFont("helvetica", "bold");
+    doc.text(`Total: ${rounded.toFixed(2)}`, 195, currentY + 15, { align: 'right' });
+    
+    // Words and Payment
+    const finalY = doc.lastAutoTable ? Math.max(doc.lastAutoTable.finalY, currentY + 20) : currentY + 20;
+    
+    doc.autoTable({
+        startY: finalY + 5,
+        theme: 'plain',
+        styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        body: [
+            [{ content: `Invoice Amount in Words:\n${numberToWords(rounded)} Rupees only`, styles: { fontStyle: 'bold' } }],
+            [`Received: ${rounded.toFixed(2)}    Balance: 0.00`],
+            [{ content: `Payment Mode:\n${document.getElementById('payment-mode').value}`, styles: { fontStyle: 'bold' } }]
+        ]
+    });
+    
+    // Footer
+    doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 5,
+        theme: 'plain',
+        styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        body: [
+            [
+                { content: `Terms & Conditions:\nThanks for doing business with us!`, styles: { fontStyle: 'bold', valign: 'top' } },
+                { content: `For 999 Home Foods:\n\n\n\nAuthorized Signatory`, styles: { fontStyle: 'bold', halign: 'center', valign: 'bottom', minCellHeight: 25 } }
+            ]
+        ]
+    });
+
+    return doc;
 };
 
 document.getElementById('generate-bill-btn').addEventListener('click', async () => {
@@ -458,22 +517,13 @@ document.getElementById('generate-bill-btn').addEventListener('click', async () 
         });
         localStorage.setItem('bakery_sales_history', JSON.stringify(salesHistory));
         
-        // Attempt PDF Generation & Drive Upload BEFORE clearing bill
-        const invNo = populateReceipt();
+        const invoiceString = `9000${currentInvoiceNo}`;
         let driveLink = null;
         
         if (GAS_URL !== 'PLACEHOLDER_GAS_URL') {
-            const element = document.getElementById('receipt-template');
-            const opt = {
-                margin: 0.1, filename: `${invNo}-invoice.pdf`,
-                image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-            };
-            
-            // Correct html2pdf command to get a raw file Blob
-            const pdfBlob = await html2pdf().set(opt).from(element).output('blob');
-            
-            driveLink = await uploadToDrive(pdfBlob, `${invNo}-invoice.pdf`);
+            const doc = generatePDF(invoiceString);
+            const pdfBlob = doc.output('blob');
+            driveLink = await uploadToDrive(pdfBlob, `${invoiceString}-invoice.pdf`);
         }
 
         // Increment Invoice
@@ -483,7 +533,6 @@ document.getElementById('generate-bill-btn').addEventListener('click', async () 
         const phone = document.getElementById('customer-phone').value.trim();
         // If they provided a phone, OR if a drive link was created, trigger the WhatsApp window
         if (phone || driveLink) {
-            // Pass drive link to WA share
             window.tempDriveLink = driveLink;
             document.getElementById('share-wa-btn').click();
         }
@@ -503,18 +552,10 @@ document.getElementById('generate-bill-btn').addEventListener('click', async () 
 document.getElementById('download-pdf-btn').addEventListener('click', () => {
     if (billItems.length === 0) return showToast('Add items before PDF.', true);
     
-    const invNo = populateReceipt();
-    const element = document.getElementById('receipt-template');
-
-    const opt = {
-        margin: 0.1, filename: `${invNo}-invoice.pdf`,
-        image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
-    
-    html2pdf().set(opt).from(element).save().then(() => {
-        showToast('PDF Downloaded');
-    });
+    const invoiceString = `9000${currentInvoiceNo}`;
+    const doc = generatePDF(invoiceString);
+    doc.save(`${invoiceString}-invoice.pdf`);
+    showToast('PDF Downloaded');
 });
 
 document.getElementById('share-wa-btn').addEventListener('click', () => {
