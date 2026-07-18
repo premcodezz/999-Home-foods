@@ -192,12 +192,40 @@ invForm.addEventListener('submit', (e) => {
 });
 
 // ================= BILLING LOGIC =================
+const billProductSelect = document.getElementById('bill-product-select');
+const billVariantSelect = document.getElementById('bill-variant-select');
+const billDiscountEl = document.getElementById('bill-discount');
+const displaySubtotal = document.getElementById('display-subtotal');
+const displayDiscount = document.getElementById('display-discount');
+const displayTax = document.getElementById('display-tax');
+
 const populateBillSelect = () => {
-    billItemSelect.innerHTML = '<option value="" disabled selected>Choose from catalog...</option>';
-    inventory.forEach(item => {
-        billItemSelect.innerHTML += `<option value="${item.sku}">${item.name} (${item.packSize}${item.uom}) - ₹${item.mrp}</option>`;
+    billProductSelect.innerHTML = '<option value="" disabled selected>Choose a product...</option>';
+    const uniqueNames = [...new Set(inventory.map(item => item.name))];
+    uniqueNames.forEach(name => {
+        billProductSelect.innerHTML += `<option value="${name}">${name}</option>`;
     });
+    billVariantSelect.innerHTML = '<option value="" disabled selected>Select size...</option>';
+    billVariantSelect.disabled = true;
 };
+
+if(billProductSelect) {
+    billProductSelect.addEventListener('change', (e) => {
+        const selectedName = e.target.value;
+        const variants = inventory.filter(i => i.name === selectedName);
+        billVariantSelect.innerHTML = '<option value="" disabled selected>Select size...</option>';
+        variants.forEach(v => {
+            billVariantSelect.innerHTML += `<option value="${v.sku}">${v.packSize}${v.uom} - ₹${v.mrp}</option>`;
+        });
+        billVariantSelect.disabled = false;
+    });
+}
+
+if(billDiscountEl) {
+    billDiscountEl.addEventListener('input', () => {
+        updateTotal();
+    });
+}
 
 const renderBillItems = () => {
     itemsList.innerHTML = '';
@@ -223,13 +251,37 @@ const renderBillItems = () => {
 };
 
 const updateTotal = () => {
-    const total = billItems.reduce((sum, item) => sum + item.total, 0);
-    totalAmountEl.textContent = `₹${total.toFixed(2)}`;
+    let rawSubtotal = 0;
+    billItems.forEach(item => {
+        rawSubtotal += (item.sp / (1 + (item.gst / 100))) * item.qty;
+    });
+
+    const discountPercent = parseFloat(document.getElementById('bill-discount').value) || 0;
+    const discountFactor = discountPercent / 100;
+    const discountAmount = rawSubtotal * discountFactor;
+
+    let finalTax = 0;
+    let finalAmount = 0;
+
+    billItems.forEach(item => {
+        const basePrice = item.sp / (1 + (item.gst / 100));
+        const baseAmt = basePrice * item.qty;
+        const discountedBaseAmt = baseAmt * (1 - discountFactor);
+        const taxAmt = discountedBaseAmt * (item.gst / 100);
+        
+        finalTax += taxAmt;
+        finalAmount += discountedBaseAmt + taxAmt;
+    });
+
+    displaySubtotal.textContent = `₹${rawSubtotal.toFixed(2)}`;
+    displayDiscount.textContent = `-₹${discountAmount.toFixed(2)}`;
+    displayTax.textContent = `₹${finalTax.toFixed(2)}`;
+    totalAmountEl.textContent = `₹${finalAmount.toFixed(2)}`;
 };
 
 itemForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const sku = billItemSelect.value;
+    const sku = billVariantSelect.value;
     const qty = parseInt(document.getElementById('item-qty').value);
     
     if(!sku || qty <= 0) return showToast('Select an item and valid quantity.', true);
@@ -237,7 +289,9 @@ itemForm.addEventListener('submit', (e) => {
     addItemToBill(sku, qty);
     
     document.getElementById('item-qty').value = 1;
-    billItemSelect.value = '';
+    billProductSelect.value = '';
+    billVariantSelect.innerHTML = '<option value="" disabled selected>Select size...</option>';
+    billVariantSelect.disabled = true;
 });
 
 // Helper to add item by SKU to bill
@@ -363,7 +417,9 @@ const generatePDF = (invoiceNo) => {
     const now = new Date();
     
     const phone = document.getElementById('customer-phone').value.trim();
-    const customerName = phone ? "Customer" : "Cash Walk-in";
+    const nameInput = document.getElementById('customer-name').value.trim();
+    const addressInput = document.getElementById('customer-address').value.trim();
+    const customerName = nameInput || (phone ? "Customer" : "Cash Walk-in");
     const contactNo = phone || 'N/A';
     
     // Header
@@ -388,7 +444,7 @@ const generatePDF = (invoiceNo) => {
         styles: { fontSize: 10, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
         body: [
             [
-                { content: `Bill To:\n${customerName}\nContact No: ${contactNo}`, styles: { fontStyle: 'bold' } },
+                { content: `Bill To:\n${customerName}\nContact No: ${contactNo}${addressInput ? `\nAddress: ${addressInput}` : ''}`, styles: { fontStyle: 'bold' } },
                 { content: `Invoice Details:\nNo: ${invoiceNo}\nDate: ${now.toLocaleDateString('en-IN')}\nTime: ${now.toLocaleTimeString('en-IN', {hour: '2-digit', minute:'2-digit'})}\nPlace Of Supply: 33-Tamil Nadu`, styles: { fontStyle: 'bold' } }
             ]
         ]
@@ -396,36 +452,49 @@ const generatePDF = (invoiceNo) => {
 
     let netTotal = 0;
     let totalTaxAmt = 0;
+    let rawSubtotal = 0;
     let gstSummary = {};
     
+    const discountPercent = parseFloat(document.getElementById('bill-discount').value) || 0;
+    const discountFactor = discountPercent / 100;
+    
+    // Calculate raw subtotal first
+    billItems.forEach((item) => {
+        rawSubtotal += (item.sp / (1 + (item.gst / 100))) * item.qty;
+    });
+    
+    const totalDiscountAmount = rawSubtotal * discountFactor;
+    
     const tableBody = billItems.map((item, index) => {
-        netTotal += item.total;
-        
         const basePrice = item.sp / (1 + (item.gst / 100));
         const baseAmt = basePrice * item.qty;
-        const taxAmt = item.total - baseAmt;
+        const discountedBaseAmt = baseAmt * (1 - discountFactor);
+        const taxAmt = discountedBaseAmt * (item.gst / 100);
+        
+        const lineTotal = discountedBaseAmt + taxAmt;
+        netTotal += lineTotal;
         totalTaxAmt += taxAmt;
         
         if(!gstSummary[item.gst]) gstSummary[item.gst] = { taxable: 0, tax: 0 };
-        gstSummary[item.gst].taxable += baseAmt;
+        gstSummary[item.gst].taxable += discountedBaseAmt;
         gstSummary[item.gst].tax += taxAmt;
         
         return [
             index + 1,
             item.name,
-            item.hsn,
+            item.sku,
             item.mrp.toFixed(2),
             item.qty,
             `${item.packSize}${item.uom}`,
             basePrice.toFixed(2),
             `${taxAmt.toFixed(2)} (${item.gst}%)`,
-            item.total.toFixed(2)
+            lineTotal.toFixed(2)
         ];
     });
     
     doc.autoTable({
         startY: doc.lastAutoTable.finalY + 5,
-        head: [['#', 'Item name', 'HSN/SAC', 'MRP(₹)', 'Qty', 'Unit', 'Price/Unit(₹)', 'GST(₹)', 'Amount(₹)']],
+        head: [['#', 'Item name', 'SKU', 'MRP(₹)', 'Qty', 'Unit', 'Price/Unit(₹)', 'GST(₹)', 'Amount(₹)']],
         body: tableBody,
         theme: 'grid',
         headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
@@ -439,7 +508,8 @@ const generatePDF = (invoiceNo) => {
     
     const taxBody = Object.entries(gstSummary).map(([rate, data]) => {
         const halfTax = (data.tax / 2).toFixed(2);
-        return [`${rate}%`, data.taxable.toFixed(2), halfTax, halfTax];
+        const halfRate = (parseFloat(rate) / 2).toFixed(1);
+        return [`${rate}%`, data.taxable.toFixed(2), `${halfTax} (${halfRate}%)`, `${halfTax} (${halfRate}%)`];
     });
     
     const currentY = doc.lastAutoTable.finalY + 5;
@@ -451,7 +521,7 @@ const generatePDF = (invoiceNo) => {
             head: [['Rate', 'Taxable', 'CGST', 'SGST']],
             body: taxBody,
             theme: 'grid',
-            tableWidth: 80,
+            tableWidth: 100,
             headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
             styles: { fontSize: 8, lineColor: [0, 0, 0], lineWidth: 0.2, halign: 'right' }
         });
@@ -460,10 +530,24 @@ const generatePDF = (invoiceNo) => {
     // Totals
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
-    doc.text(`Sub Total: ${netTotal.toFixed(2)}`, 195, currentY + 5, { align: 'right' });
-    doc.text(`Round Off: ${roundOffAmt.toFixed(2)}`, 195, currentY + 10, { align: 'right' });
+    let yOffset = currentY + 5;
+    
+    doc.text(`Sub Total: ${rawSubtotal.toFixed(2)}`, 195, yOffset, { align: 'right' });
+    yOffset += 5;
+    if (totalDiscountAmount > 0) {
+        doc.text(`Discount: -${totalDiscountAmount.toFixed(2)}`, 195, yOffset, { align: 'right' });
+        yOffset += 5;
+    }
+    
+    const rounded = Math.round(netTotal);
+    const roundOffAmt = rounded - netTotal;
+    
+    doc.text(`Tax Amount: ${totalTaxAmt.toFixed(2)}`, 195, yOffset, { align: 'right' });
+    yOffset += 5;
+    doc.text(`Round Off: ${roundOffAmt.toFixed(2)}`, 195, yOffset, { align: 'right' });
+    yOffset += 5;
     doc.setFont("helvetica", "bold");
-    doc.text(`Total: ${rounded.toFixed(2)}`, 195, currentY + 15, { align: 'right' });
+    doc.text(`Total: ${rounded.toFixed(2)}`, 195, yOffset, { align: 'right' });
     
     // Words and Payment
     const finalY = doc.lastAutoTable ? Math.max(doc.lastAutoTable.finalY, currentY + 20) : currentY + 20;
