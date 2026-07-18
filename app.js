@@ -301,9 +301,11 @@ const addItemToBill = (sku, qty) => {
         if (invItem.stock < existingBillItem.qty + qty) return showToast(`Insufficient stock!`, true);
         existingBillItem.qty += qty;
         existingBillItem.total = existingBillItem.qty * existingBillItem.sp;
+        existingBillItem.gst = 5; // Force 5%
     } else {
         billItems.push({
             ...invItem,
+            gst: 5, // Force 5%
             qty,
             total: qty * invItem.sp // Using SP instead of MRP since SP is the selling price
         });
