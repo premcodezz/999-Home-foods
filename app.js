@@ -50,7 +50,6 @@ const billingFooter = document.getElementById('billing-footer');
 
 const invForm = document.getElementById('inventory-form');
 const catalogList = document.getElementById('catalog-list');
-const billItemSelect = document.getElementById('bill-item-select');
 
 const itemForm = document.getElementById('item-form');
 const itemsList = document.getElementById('items-list');
@@ -92,6 +91,7 @@ tabs.forEach(tab => {
 // INITIAL SETUP
 if(document.querySelector('.tab-btn.active').dataset.tab === 'billing-tab') {
     billingFooter.style.display = 'block';
+    populateBillSelect();
 }
 
 // ================= INVENTORY LOGIC =================
