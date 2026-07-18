@@ -501,8 +501,8 @@ const generatePDF = (invoiceNo) => {
     
     const taxBody = Object.entries(gstSummary).map(([rate, data]) => {
         const halfTax = (data.tax / 2).toFixed(2);
-        const halfRate = rate == 0 ? 0 : (parseFloat(rate) / 2).toFixed(1);
-        return [`${rate}%`, data.taxable.toFixed(2), `${halfTax} (${halfRate}%)`, `${halfTax} (${halfRate}%)`];
+        const halfRateStr = rate == 0 ? '' : ` (${(parseFloat(rate) / 2).toFixed(1)}%)`;
+        return [`${rate}%`, data.taxable.toFixed(2), `${halfTax}${halfRateStr}`, `${halfTax}${halfRateStr}`];
     });
     
     const currentY = doc.lastAutoTable.finalY + 5;
@@ -528,7 +528,7 @@ const generatePDF = (invoiceNo) => {
     doc.text(`Sub Total: ${rawSubtotal.toFixed(2)}`, 195, yOffset, { align: 'right' });
     yOffset += 5;
     if (totalDiscountAmount > 0) {
-        doc.text(`Discount: -${totalDiscountAmount.toFixed(2)}`, 195, yOffset, { align: 'right' });
+        doc.text(`Discount (${discountPercent}%): -${totalDiscountAmount.toFixed(2)}`, 195, yOffset, { align: 'right' });
         yOffset += 5;
     }
     
