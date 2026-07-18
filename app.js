@@ -421,17 +421,17 @@ const generatePDF = (invoiceNo) => {
     
     // Header
     doc.setFontSize(20);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.text("Tax Invoice", 105, 15, { align: "center" });
     
     // Store Info
     doc.setFontSize(14);
     doc.text("999 Home Foods", 15, 25);
     doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
+    doc.setFont("times", "normal");
     doc.text("171/1a trichi Chennai main road , Villupuram", 15, 30);
     doc.text("Tamil Nadu 600062 India", 15, 35);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.text("Ph: 7092173773    GSTIN: 33BINPS4466C1Z3", 15, 40);
     
     // Add Logo
@@ -451,7 +451,7 @@ const generatePDF = (invoiceNo) => {
     doc.autoTable({
         startY: 45,
         theme: 'plain',
-        styles: { fontSize: 10, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        styles: { font: 'times', fontSize: 10, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
         body: [
             [
                 { content: `Bill To:\n${customerName}\nContact No: ${contactNo}${addressInput ? `\nAddress: ${addressInput}` : ''}`, styles: { fontStyle: 'bold' } },
@@ -508,7 +508,7 @@ const generatePDF = (invoiceNo) => {
         body: tableBody,
         theme: 'grid',
         headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
-        styles: { fontSize: 9, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        styles: { font: 'times', fontSize: 9, lineColor: [0, 0, 0], lineWidth: 0.2 },
         columnStyles: { 1: { halign: 'left' } },
         bodyStyles: { halign: 'center' }
     });
@@ -531,13 +531,13 @@ const generatePDF = (invoiceNo) => {
             theme: 'grid',
             tableWidth: 100,
             headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
-            styles: { fontSize: 8, lineColor: [0, 0, 0], lineWidth: 0.2, halign: 'right' }
+            styles: { font: 'times', fontSize: 8, lineColor: [0, 0, 0], lineWidth: 0.2, halign: 'right' }
         });
     }
 
     // Totals
     doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
+    doc.setFont("times", "normal");
     let yOffset = currentY + 5;
     
     doc.text(`Sub Total: ${rawSubtotal.toFixed(2)}`, 195, yOffset, { align: 'right' });
@@ -554,7 +554,7 @@ const generatePDF = (invoiceNo) => {
     yOffset += 5;
     doc.text(`Round Off: ${roundOffAmt.toFixed(2)}`, 195, yOffset, { align: 'right' });
     yOffset += 5;
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.text(`Total: ${rounded.toFixed(2)}`, 195, yOffset, { align: 'right' });
     
     // Words and Payment
@@ -563,7 +563,7 @@ const generatePDF = (invoiceNo) => {
     doc.autoTable({
         startY: finalY + 5,
         theme: 'plain',
-        styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        styles: { font: 'times', fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
         body: [
             [{ content: `Invoice Amount in Words:\n${numberToWords(rounded)} Rupees only`, styles: { fontStyle: 'bold' } }],
             [`Received: ${rounded.toFixed(2)}    Balance: 0.00`],
@@ -575,7 +575,7 @@ const generatePDF = (invoiceNo) => {
     doc.autoTable({
         startY: doc.lastAutoTable.finalY + 5,
         theme: 'plain',
-        styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
+        styles: { font: 'times', fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.2 },
         body: [
             [
                 { content: `Terms & Conditions:\nThanks for doing business with us!`, styles: { fontStyle: 'bold', valign: 'top' } },
