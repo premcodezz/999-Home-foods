@@ -498,8 +498,6 @@ const generatePDF = (invoiceNo) => {
         bodyStyles: { halign: 'center' }
     });
     
-    const rounded = Math.round(netTotal);
-    const roundOffAmt = rounded - netTotal;
     
     const taxBody = Object.entries(gstSummary).map(([rate, data]) => {
         const halfTax = (data.tax / 2).toFixed(2);
