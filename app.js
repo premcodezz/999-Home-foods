@@ -88,11 +88,6 @@ tabs.forEach(tab => {
     });
 });
 
-// INITIAL SETUP
-if(document.querySelector('.tab-btn.active').dataset.tab === 'billing-tab') {
-    billingFooter.style.display = 'block';
-    populateBillSelect();
-}
 
 // ================= INVENTORY LOGIC =================
 const renderCatalog = () => {
@@ -1018,3 +1013,9 @@ async function fetchLiveCatalog() {
 document.addEventListener('DOMContentLoaded', () => {
     fetchLiveCatalog();
 });
+
+// INITIAL SETUP
+if(document.querySelector('.tab-btn.active').dataset.tab === 'billing-tab') {
+    billingFooter.style.display = 'block';
+    if(typeof populateBillSelect === 'function') populateBillSelect();
+}
