@@ -194,9 +194,11 @@ const displaySubtotal = document.getElementById('display-subtotal');
 const displayDiscount = document.getElementById('display-discount');
 const displayTax = document.getElementById('display-tax');
 
+const getBaseName = (name) => name.replace(/\s*\([^)]+\)\s*$/, '').trim();
+
 const populateBillSelect = () => {
     billProductSelect.innerHTML = '<option value="" disabled selected>Choose a product...</option>';
-    const uniqueNames = [...new Set(inventory.map(item => item.name))];
+    const uniqueNames = [...new Set(inventory.map(item => getBaseName(item.name)))];
     uniqueNames.forEach(name => {
         billProductSelect.innerHTML += `<option value="${name}">${name}</option>`;
     });
@@ -207,7 +209,7 @@ const populateBillSelect = () => {
 if(billProductSelect) {
     billProductSelect.addEventListener('change', (e) => {
         const selectedName = e.target.value;
-        const variants = inventory.filter(i => i.name === selectedName);
+        const variants = inventory.filter(i => getBaseName(i.name) === selectedName);
         billVariantSelect.innerHTML = '<option value="" disabled selected>Select size...</option>';
         variants.forEach(v => {
             billVariantSelect.innerHTML += `<option value="${v.sku}">${v.packSize}${v.uom} - ₹${v.mrp}</option>`;
