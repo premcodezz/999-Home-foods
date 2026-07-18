@@ -564,7 +564,7 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
     // Remove any spaces or special characters
     phone = phone.replace(/\D/g, ''); 
     
-    let text = `Fresh Bakery Bill\n------------------\n`;
+    let text = `999 Home Foods\n------------------\n`;
     billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
     text += `Total: ₹${billItems.reduce((s,i)=>s+i.total,0)}\n\n`;
     
@@ -591,7 +591,7 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
 
 document.getElementById('share-email-btn').addEventListener('click', () => {
     if (billItems.length === 0) return showToast('Add items before sharing.', true);
-    let text = `Fresh Bakery Bill\n------------------\n`;
+    let text = `999 Home Foods\n------------------\n`;
     billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
     window.location.href = `mailto:?subject=Bakery Bill&body=${encodeURIComponent(text)}`;
 });
