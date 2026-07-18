@@ -434,6 +434,16 @@ const generatePDF = (invoiceNo) => {
     doc.setFont("helvetica", "bold");
     doc.text("Ph: 7092173773    GSTIN: 33BINPS4466C1Z3", 15, 40);
     
+    // Add Logo
+    try {
+        const logoImg = document.getElementById('bill-logo');
+        if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+            doc.addImage(logoImg, 'PNG', 160, 10, 35, 35);
+        }
+    } catch (e) {
+        console.warn("Could not add logo", e);
+    }
+    
     // Customer & Invoice Details
     doc.autoTable({
         startY: 45,
