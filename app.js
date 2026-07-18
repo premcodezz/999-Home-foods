@@ -489,7 +489,7 @@ const generatePDF = (invoiceNo) => {
     
     doc.autoTable({
         startY: doc.lastAutoTable.finalY + 5,
-        head: [['#', 'Item name', 'SKU', 'MRP(₹)', 'Qty', 'Unit', 'Price/Unit(₹)', 'GST(₹)', 'Amount(₹)']],
+        head: [['#', 'Item name', 'SKU', 'MRP(Rs)', 'Qty', 'Unit', 'Price(Rs)', 'GST(Rs)', 'Amount(Rs)']],
         body: tableBody,
         theme: 'grid',
         headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', lineColor: [0,0,0], lineWidth: 0.2, halign: 'center' },
@@ -501,7 +501,7 @@ const generatePDF = (invoiceNo) => {
     
     const taxBody = Object.entries(gstSummary).map(([rate, data]) => {
         const halfTax = (data.tax / 2).toFixed(2);
-        const halfRate = (parseFloat(rate) / 2).toFixed(1);
+        const halfRate = rate == 0 ? 0 : (parseFloat(rate) / 2).toFixed(1);
         return [`${rate}%`, data.taxable.toFixed(2), `${halfTax} (${halfRate}%)`, `${halfTax} (${halfRate}%)`];
     });
     
