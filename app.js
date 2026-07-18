@@ -661,7 +661,7 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
     text += `Total: ₹${billItems.reduce((s,i)=>s+i.total,0)}\n\n`;
     
     if (window.tempDriveLink) {
-        text += `You can check your invoice [here](${window.tempDriveLink})\n\n`;
+        text += `You can check your invoice here:\n${window.tempDriveLink}\n\n`;
         window.tempDriveLink = null;
     }
     
