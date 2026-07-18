@@ -438,7 +438,10 @@ const generatePDF = (invoiceNo) => {
     try {
         const logoImg = document.getElementById('bill-logo');
         if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-            doc.addImage(logoImg, 'PNG', 160, 10, 35, 35);
+            const ratio = logoImg.naturalWidth / logoImg.naturalHeight;
+            const logoWidth = 35;
+            const logoHeight = logoWidth / ratio;
+            doc.addImage(logoImg, 'PNG', 160, 10, logoWidth, logoHeight);
         }
     } catch (e) {
         console.warn("Could not add logo", e);
