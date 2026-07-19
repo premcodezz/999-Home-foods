@@ -655,12 +655,32 @@ document.getElementById('download-pdf-btn').addEventListener('click', () => {
 document.getElementById('share-wa-btn').addEventListener('click', () => {
     if (billItems.length === 0) return showToast('Add items before sharing.', true);
     let phone = document.getElementById('customer-phone').value.trim();
-    // Remove any spaces or special characters
-    phone = phone.replace(/\D/g, ''); 
+    let name = document.getElementById('customer-name').value.trim() || (phone ? "Customer" : "Cash Walk-in");
+    let address = document.getElementById('customer-address').value.trim();
+    let discountPercent = parseFloat(document.getElementById('bill-discount').value) || 0;
     
     let text = `999 Home Foods\n------------------\n`;
-    billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
-    text += `Total: ₹${billItems.reduce((s,i)=>s+i.total,0)}\n\n`;
+    text += `Name: ${name}\n`;
+    if(phone) text += `Phone: ${phone}\n`;
+    if(address) text += `Address: ${address}\n`;
+    text += `------------------\n`;
+    
+    let rawSubtotal = 0;
+    billItems.forEach(i => {
+        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total.toFixed(2)}\n`;
+        rawSubtotal += (i.sp / (1 + (i.gst / 100))) * i.qty;
+    });
+    
+    let discountAmt = rawSubtotal * (discountPercent / 100);
+    let netTotal = billItems.reduce((s,i)=>s+i.total,0);
+    let taxAmt = netTotal - (rawSubtotal - discountAmt);
+    let rounded = Math.round(netTotal);
+    
+    text += `------------------\n`;
+    text += `Sub Total: ₹${rawSubtotal.toFixed(2)}\n`;
+    if(discountPercent > 0) text += `Discount (${discountPercent}%): -₹${discountAmt.toFixed(2)}\n`;
+    text += `Tax (GST): ₹${taxAmt.toFixed(2)}\n`;
+    text += `Total Amount: ₹${rounded.toFixed(2)}\n\n`;
     
     if (window.tempDriveLink) {
         text += `You can check your invoice here:\n${window.tempDriveLink}\n\n`;
@@ -670,12 +690,12 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
     text += `Thank you!`;
     
     let url;
-    if (phone) {
-        // Ensure the Indian country code is present (assuming 10 digit local numbers)
-        if (phone.length === 10) {
-            phone = '91' + phone;
+    let cleanPhone = phone ? phone.replace(/\D/g, '') : '';
+    if (cleanPhone) {
+        if (cleanPhone.length === 10) {
+            cleanPhone = '91' + cleanPhone;
         }
-        url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+        url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
     } else {
         url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     }
@@ -685,8 +705,39 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
 
 document.getElementById('share-email-btn').addEventListener('click', () => {
     if (billItems.length === 0) return showToast('Add items before sharing.', true);
+    let name = document.getElementById('customer-name').value.trim() || "Customer";
+    let phone = document.getElementById('customer-phone').value.trim();
+    let address = document.getElementById('customer-address').value.trim();
+    let discountPercent = parseFloat(document.getElementById('bill-discount').value) || 0;
+
     let text = `999 Home Foods\n------------------\n`;
-    billItems.forEach(i => text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total}\n`);
+    text += `Name: ${name}\n`;
+    if(phone) text += `Phone: ${phone}\n`;
+    if(address) text += `Address: ${address}\n`;
+    text += `------------------\n`;
+    
+    let rawSubtotal = 0;
+    billItems.forEach(i => {
+        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total.toFixed(2)}\n`;
+        rawSubtotal += (i.sp / (1 + (i.gst / 100))) * i.qty;
+    });
+    
+    let discountAmt = rawSubtotal * (discountPercent / 100);
+    let netTotal = billItems.reduce((s,i)=>s+i.total,0);
+    let taxAmt = netTotal - (rawSubtotal - discountAmt);
+    let rounded = Math.round(netTotal);
+    
+    text += `------------------\n`;
+    text += `Sub Total: ₹${rawSubtotal.toFixed(2)}\n`;
+    if(discountPercent > 0) text += `Discount (${discountPercent}%): -₹${discountAmt.toFixed(2)}\n`;
+    text += `Tax (GST): ₹${taxAmt.toFixed(2)}\n`;
+    text += `Total Amount: ₹${rounded.toFixed(2)}\n\n`;
+
+    if (window.tempDriveLink) {
+        text += `You can check your invoice here:\n${window.tempDriveLink}\n\n`;
+    }
+    text += `Thank you!`;
+    
     window.location.href = `mailto:?subject=Bakery Bill&body=${encodeURIComponent(text)}`;
 });
 
