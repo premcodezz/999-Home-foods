@@ -1003,7 +1003,7 @@ document.getElementById('import-csv-btn')?.addEventListener('click', () => {
 async function fetchLiveCatalog() {
     try {
         const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQdWJlKhciOOR3prkYAkwdgCx202tiOTDcMNV8RcqFz7BItKsyQcfsohuij9N9FkuTjwHGS8b3BPSXP/pub?output=csv';
-        const response = await fetch(SHEET_CSV_URL);
+        const response = await fetch(SHEET_CSV_URL + '&t=' + new Date().getTime());
         const csvText = await response.text();
         
         const lines = csvText.split(/\r?\n/);
@@ -1068,6 +1068,7 @@ async function fetchLiveCatalog() {
             
             localStorage.setItem('bakery_inventory', JSON.stringify(inventory));
             renderCatalog();
+            if(typeof populateBillSelect === 'function') populateBillSelect();
             console.log('Live catalog synced from Google Sheets! Items: ' + importedCount);
         }
     } catch (e) {
