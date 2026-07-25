@@ -250,7 +250,7 @@ const renderBillItems = () => {
 const updateTotal = () => {
     let rawSubtotal = 0;
     billItems.forEach(item => {
-        rawSubtotal += (item.sp / (1 + (item.gst / 100))) * item.qty;
+        rawSubtotal += item.sp * item.qty;
     });
 
     const discountPercent = parseFloat(document.getElementById('bill-discount').value) || 0;
@@ -261,7 +261,7 @@ const updateTotal = () => {
     let finalAmount = 0;
 
     billItems.forEach(item => {
-        const basePrice = item.sp / (1 + (item.gst / 100));
+        const basePrice = item.sp;
         const baseAmt = basePrice * item.qty;
         const discountedBaseAmt = baseAmt * (1 - discountFactor);
         const taxAmt = discountedBaseAmt * (item.gst / 100);
@@ -472,13 +472,13 @@ const generatePDF = (invoiceNo) => {
     
     // Calculate raw subtotal first
     billItems.forEach((item) => {
-        rawSubtotal += (item.sp / (1 + (item.gst / 100))) * item.qty;
+        rawSubtotal += item.sp * item.qty;
     });
     
     const totalDiscountAmount = rawSubtotal * discountFactor;
     
     const tableBody = billItems.map((item, index) => {
-        const basePrice = item.sp / (1 + (item.gst / 100));
+        const basePrice = item.sp;
         const baseAmt = basePrice * item.qty;
         const discountedBaseAmt = baseAmt * (1 - discountFactor);
         const taxAmt = discountedBaseAmt * (item.gst / 100);
@@ -666,14 +666,20 @@ document.getElementById('share-wa-btn').addEventListener('click', () => {
     text += `------------------\n`;
     
     let rawSubtotal = 0;
+    let taxAmt = 0;
     billItems.forEach(i => {
-        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total.toFixed(2)}\n`;
-        rawSubtotal += (i.sp / (1 + (i.gst / 100))) * i.qty;
+        let lineBase = i.sp * i.qty;
+        let lineDiscount = lineBase * (discountPercent / 100);
+        let lineTax = (lineBase - lineDiscount) * (i.gst / 100);
+        let lineFinal = (lineBase - lineDiscount) + lineTax;
+        
+        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${lineFinal.toFixed(2)}\n`;
+        rawSubtotal += lineBase;
+        taxAmt += lineTax;
     });
     
     let discountAmt = rawSubtotal * (discountPercent / 100);
-    let netTotal = billItems.reduce((s,i)=>s+i.total,0);
-    let taxAmt = netTotal - (rawSubtotal - discountAmt);
+    let netTotal = (rawSubtotal - discountAmt) + taxAmt;
     let rounded = Math.round(netTotal);
     
     text += `------------------\n`;
@@ -717,14 +723,20 @@ document.getElementById('share-email-btn').addEventListener('click', () => {
     text += `------------------\n`;
     
     let rawSubtotal = 0;
+    let taxAmt = 0;
     billItems.forEach(i => {
-        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${i.total.toFixed(2)}\n`;
-        rawSubtotal += (i.sp / (1 + (i.gst / 100))) * i.qty;
+        let lineBase = i.sp * i.qty;
+        let lineDiscount = lineBase * (discountPercent / 100);
+        let lineTax = (lineBase - lineDiscount) * (i.gst / 100);
+        let lineFinal = (lineBase - lineDiscount) + lineTax;
+        
+        text += `${i.name} (${i.packSize}${i.uom}) x ${i.qty} = ₹${lineFinal.toFixed(2)}\n`;
+        rawSubtotal += lineBase;
+        taxAmt += lineTax;
     });
     
     let discountAmt = rawSubtotal * (discountPercent / 100);
-    let netTotal = billItems.reduce((s,i)=>s+i.total,0);
-    let taxAmt = netTotal - (rawSubtotal - discountAmt);
+    let netTotal = (rawSubtotal - discountAmt) + taxAmt;
     let rounded = Math.round(netTotal);
     
     text += `------------------\n`;
