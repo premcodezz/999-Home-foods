@@ -1028,8 +1028,9 @@ async function fetchLiveCatalog() {
                 
                 const price = parseFloat(String(priceStr).replace(/[^0-9.]/g, '')) || 0;
                 
+                if (name) currentProductName = name;
+                
                 if (fieldType === 'Product') {
-                    if (name) currentProductName = name;
                     if (!sku) sku = handleId.toUpperCase() + '-BASE';
                 } else if (fieldType === 'Variant') {
                     if (!sku) sku = handleId.toUpperCase() + '-' + weight;
@@ -1037,7 +1038,10 @@ async function fetchLiveCatalog() {
                     continue; // unknown field type
                 }
                 
-                const finalName = fieldType === 'Variant' ? currentProductName + ' (' + weight + 'g)' : currentProductName;
+                let numSize = weight.replace(/[^0-9.]/g, '').trim();
+                let textUnit = weight.replace(/[0-9.]/g, '').trim() || 'g';
+                
+                const finalName = fieldType === 'Variant' ? currentProductName + ' (' + numSize + textUnit + ')' : currentProductName;
                 
                 const existingIndex = inventory.findIndex(inv => inv.sku === sku);
                 
@@ -1045,8 +1049,8 @@ async function fetchLiveCatalog() {
                     sku: sku,
                     name: finalName,
                     category: 'Uncategorized',
-                    packSize: weight,
-                    uom: 'g',
+                    packSize: numSize,
+                    uom: textUnit,
                     mrp: price,
                     sp: price,
                     hsn: '',
